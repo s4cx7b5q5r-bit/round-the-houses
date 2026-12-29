@@ -2,7 +2,9 @@
 const scope=self.registration.scope, name='round-the-houses-1';
 const assets=['icon.png'].map(path=>new URL(path,scope).href);
 async function game(response){
- return response.ok && (await response.clone().text()).includes("round-the-houses");
+ if(response.status!==200)return false;
+ const page=await response.clone().text();
+ return page.includes("KEY='round-the-houses'")&&page.includes('window.RTH=')&&page.trimEnd().endsWith('</body></html>');
 }
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const res=await fetch(scope,{cache:'reload'});
@@ -22,12 +24,17 @@ self.addEventListener('fetch',event=>{
  if(!entry&&!assets.includes(req.url))return;
  const newest=req.headers.has('X-Newest');
  event.respondWith((async()=>{
-  const cache=await caches.open(name),key=entry?scope:req.url,old=await cache.match(key);
-  const controller=new AbortController(),timer=old&&!newest?setTimeout(()=>controller.abort(),15000):0;
+  const key=entry?scope:req.url;
+  let cache,old;
+  try{cache=await caches.open(name);if(!newest)old=await cache.match(key)}catch(_){}
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),newest?24000:old?15000:90000);
   try{
    const res=await fetch(req,{cache:newest?'reload':'no-cache',signal:controller.signal});
-   if(entry?!await game(res):!res.ok)return newest?res:old||res;
-   await cache.put(key,res.clone()).catch(()=>{});
+   if(entry?!await game(res):!res.ok){
+    if(newest)return Response.error();
+    return old||res;
+   }
+   if(cache)await cache.put(key,res.clone()).catch(()=>{});
    return res;
   }catch(error){
    // Asking on purpose for the newest game should say so when it can't be reached.
