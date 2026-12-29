@@ -30,11 +30,17 @@ self.addEventListener('fetch',event=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),newest?24000:old?15000:90000);
   try{
    const res=await fetch(req,{cache:newest?'reload':'no-cache',signal:controller.signal});
-   if(entry?!await game(res):!res.ok){
-    if(newest)return Response.error();
-    return old||res;
+   if(newest||!entry){
+    if(entry?!await game(res):!res.ok)return newest?Response.error():old||res;
+    if(cache)await cache.put(key,res.clone()).catch(()=>{});
+    return res;
    }
-   if(cache)await cache.put(key,res.clone()).catch(()=>{});
+   if(res.status!==200)return old||res;
+   // Show the page as it arrives, so the loading screen is up straight away, and keep a copy once it has all come.
+   if(cache){
+    const copy=res.clone();
+    event.waitUntil((async()=>{if(await game(copy))await cache.put(key,copy)})().catch(()=>{}));
+   }
    return res;
   }catch(error){
    // Asking on purpose for the newest game should say so when it can't be reached.
